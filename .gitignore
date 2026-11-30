@@ -1,0 +1,31 @@
+# Veritabanı / çalışma verisi
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+data/
+
+# Görev aktarım dosyası ve izole Chrome profili
+.warroom_task.md
+.warroom_task.md.*
+AI_WarRoom_Chrome/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Gizli bilgiler / loglar
+.env
+.env.*
+*.log
+
+# Editör / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

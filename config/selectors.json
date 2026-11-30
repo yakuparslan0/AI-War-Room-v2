@@ -1,0 +1,224 @@
+{
+  "_note": "ONCELIK SIRALI fallback listeleri. scripts/diagnose_dom.py ile 2026-11-27'de canli DOM'a karsi kontrol edildi. '_verified' disindaki anahtarlar DOGRULANMAMISTIR (yalnizca bosta durumda gorulemeyen ogeler); bkz. _unverified.",
+  "gemini": {
+    "_verified": [
+      "input",
+      "send_button",
+      "user_message",
+      "assistant_message",
+      "loading",
+      "code_block_decoration"
+    ],
+    "_unverified": "stop_button: uretim sirasinda 'stop/durdur' iceren hicbir oge bulunamadi (seciciler tahmin); uretim gostergesi olarak yalnizca loading (aria-busy) dogrulandi. notice/captcha tetiklenmedi.",
+    "input": [
+      "rich-textarea .ql-editor",
+      "div.ql-editor[contenteditable='true']",
+      "div[contenteditable='true'][role='textbox']"
+    ],
+    "send_button": [
+      "[data-test-id='send-button-container'] button",
+      ".send-button-container button",
+      "button[aria-label='Mesaj gönder']",
+      "button[aria-label*='gönder' i]",
+      "button[aria-label*='send message' i]"
+    ],
+    "stop_button": [
+      "button.send-button.stop",
+      "button.stop",
+      "button[aria-label*='durdur' i]",
+      "button[aria-label*='stop' i]"
+    ],
+    "loading": [
+      "model-response .markdown[aria-busy='true']"
+    ],
+    "user_message": [
+      "user-query",
+      ".user-query-bubble-with-background"
+    ],
+    "assistant_message": [
+      "model-response .markdown",
+      "model-response message-content",
+      "model-response"
+    ],
+    "notice": [
+      "[role='alert']",
+      ".error-message",
+      "snack-bar-container",
+      "simple-snack-bar"
+    ],
+    "captcha": [
+      "iframe[src*='recaptcha']",
+      "#captcha-form",
+      "form[action*='sorry']"
+    ],
+    "rate_limit_text": [
+      "usage limit",
+      "limite ulaştınız",
+      "çok fazla istek",
+      "too many requests",
+      "quota",
+      "kota"
+    ],
+    "blocked_text": [
+      "unusual traffic",
+      "olağandışı trafik",
+      "verify you are human",
+      "oturum açın",
+      "sign in to continue"
+    ],
+    "blocked_url_patterns": [
+      "accounts\\.google\\.com",
+      "/sorry/"
+    ]
+  },
+  "claude": {
+    "_verified": [
+      "input",
+      "send_button",
+      "stop_button",
+      "user_message",
+      "assistant_message",
+      "loading",
+      "notice",
+      "code_block (pre>code.language-x)"
+    ],
+    "_unverified": "captcha/rate_limit/blocked metinleri tetiklenmedi.",
+    "input": [
+      "[data-testid='chat-input']",
+      "div.ProseMirror[contenteditable='true']",
+      "div[contenteditable='true'][role='textbox']"
+    ],
+    "send_button": [
+      "[data-testid='chat-input-send']",
+      "button[aria-label='Send message']",
+      "button[aria-label*='Mesaj gönder' i]"
+    ],
+    "stop_button": [
+      "[data-testid='chat-input-stop']",
+      "button[aria-label='Stop response']",
+      "button[aria-label*='Stop' i]",
+      "button[aria-label*='durdur' i]"
+    ],
+    "loading": [
+      "[data-testid='assistant-message'][data-is-streaming='true']"
+    ],
+    "user_message": [
+      "[data-testid='user-message']"
+    ],
+    "assistant_message": [
+      "[data-testid='assistant-message']"
+    ],
+    "notice": [
+      "[data-testid='hub-turn-failure-announcer']",
+      "[data-testid='hub-remedy-card-announcer']",
+      "[data-testid='failed-send-status-region']",
+      "[data-testid='hub-composer-notices']",
+      "[role='alert']"
+    ],
+    "captcha": [
+      "iframe[src*='challenge']",
+      "iframe[src*='turnstile']",
+      "#challenge-form"
+    ],
+    "rate_limit_text": [
+      "usage limit",
+      "limit reached",
+      "rate limit",
+      "too many messages",
+      "kullanım sınırı",
+      "çok fazla mesaj"
+    ],
+    "blocked_text": [
+      "verify you are human",
+      "just a moment",
+      "session expired",
+      "oturum süresi doldu",
+      "log in to continue"
+    ],
+    "blocked_url_patterns": [
+      "claude\\.ai/login",
+      "claude\\.ai/logout",
+      "challenge"
+    ]
+  },
+  "chatgpt": {
+    "_verified": [
+      "input",
+      "send_button",
+      "stop_button",
+      "user_message",
+      "assistant_message"
+    ],
+    "_unverified": "loading, notice, captcha, rate_limit/blocked metinleri: tetiklenmedi. Uretim gostergesi olarak yalniz stop_button dogrulandi (uretim sirasinda composer'da aria-label='Durdur' butonu belirir; data-testid yok). Turkce arayuzde dogrulandi; Ingilizce arayuzde yedek seciciler denenir. Bu ChatGPT surumunde data-message-author-role YOK: mesajlar class tabanli (bg-user-message, DilResponseRoot) secilir; sinif adlari stil/derleme onekleri icerdiginden ChatGPT guncellenince yeniden dogrulayin: .venv\\Scripts\\python.exe scripts\\diagnose_dom.py --provider chatgpt",
+    "input": [
+      "div.ProseMirror[contenteditable='true'][role='textbox']",
+      "div.ProseMirror[contenteditable='true']",
+      "[contenteditable='true'][role='textbox']",
+      "#prompt-textarea",
+      "textarea[name='prompt-textarea']"
+    ],
+    "send_button": [
+      "form button[aria-label='Gönder']",
+      "button[aria-label='Gönder']",
+      "[data-testid='send-button']",
+      "button#composer-submit-button",
+      "button[aria-label='Send prompt']",
+      "button[aria-label*='Send' i]",
+      "button[aria-label*='Gönder' i]"
+    ],
+    "stop_button": [
+      "form button[aria-label='Durdur']",
+      "button[aria-label='Durdur']",
+      "[data-testid='stop-button']",
+      "button[aria-label='Stop streaming']",
+      "button[aria-label*='Durdur' i]",
+      "button[aria-label*='Stop' i]"
+    ],
+    "loading": [
+      ".result-streaming",
+      "[data-message-author-role='assistant'] .result-streaming"
+    ],
+    "user_message": [
+      "[class*='bg-user-message']",
+      ".group\\/user-message",
+      "[data-message-author-role='user']"
+    ],
+    "assistant_message": [
+      "[class*='DilResponseRoot']",
+      "[data-message-author-role='assistant'] .markdown",
+      "[data-message-author-role='assistant']"
+    ],
+    "notice": [
+      "[role='alert']",
+      "[data-testid='error-banner']"
+    ],
+    "captcha": [
+      "iframe[src*='challenge']",
+      "iframe[src*='turnstile']",
+      "#challenge-form",
+      "[id^='cf-chl']"
+    ],
+    "rate_limit_text": [
+      "too many requests",
+      "reached your limit",
+      "reached the limit",
+      "usage cap",
+      "çok fazla istek",
+      "sınırına ulaştınız"
+    ],
+    "blocked_text": [
+      "verify you are human",
+      "just a moment",
+      "session expired",
+      "unusual activity",
+      "oturum süresi doldu",
+      "log in to continue"
+    ],
+    "blocked_url_patterns": [
+      "chatgpt\\.com/auth",
+      "auth\\.openai\\.com",
+      "chatgpt\\.com/login",
+      "challenge"
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "defaults": {
+    "cooldown_seconds": 5,
+    "timeout_seconds": 180,
+    "max_transfer_chars": 1100,
+    "stable_seconds": 1.5,
+    "indicator_stuck_seconds": 4.5,
+    "stop_stuck_seconds": 30
+  },
+  "providers": {
+    "gemini": {
+      "cooldown_seconds": 5,
+      "timeout_seconds": 180,
+      "max_transfer_chars": 1100
+    },
+    "claude": {
+      "cooldown_seconds": 5,
+      "timeout_seconds": 180,
+      "max_transfer_chars": 1100
+    },
+    "chatgpt": {
+      "cooldown_seconds": 5,
+      "timeout_seconds": 180,
+      "max_transfer_chars": 1100
+    }
+  }
+}

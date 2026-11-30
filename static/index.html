@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="session-token" content="__SESSION_TOKEN__">
+  <title>AI War Room</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/prefs.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">AI WAR ROOM <span class="ver">MVP</span></div>
+    <div class="room-title" id="roomTitle">Oda seçilmedi</div>
+    <div class="prefs">
+      <label class="scale-wrap" for="scaleSel"><span class="sr-only">Görünüm ölçeği</span>
+        <select id="scaleSel" aria-label="Görünüm ölçeği" title="Görünüm ölçeği">
+          <option value="1">%100</option>
+          <option value="1.15">%115</option>
+          <option value="1.3">%130</option>
+        </select>
+      </label>
+      <button id="themeToggle" class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Gece / Gündüz modu" title="Gece / Gündüz modu">
+        <span class="track"><span class="knob"></span></span><span class="sw-label">Gece</span>
+      </button>
+    </div>
+    <div class="conn" id="connState" data-state="down"><i></i><span>bağlantı yok</span></div>
+  </header>
+
+  <main class="grid">
+    <!-- SOL: odalar + sekmeler -->
+    <aside class="col col-left">
+      <section class="panel">
+        <div class="panel-head"><h2>Proje Odaları</h2><button class="btn small primary" id="btnNewRoom">+ Yeni</button></div>
+        <ul class="room-list" id="roomList"></ul>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Tarayıcı Sekmeleri</h2><button class="btn small" id="btnScan" disabled>Sekmeleri Tara</button></div>
+        <div id="tabPanel" class="tab-panel"><p class="muted">Oda seçip sekmeleri tarayın.</p></div>
+      </section>
+    </aside>
+
+    <div class="splitter" id="splitL" role="separator" aria-orientation="vertical" aria-label="Sol paneli yeniden boyutlandır" title="Sürükleyin (çift tık: sıfırla)" tabindex="0" aria-valuemin="220" aria-valuemax="520" aria-valuenow="340"></div>
+
+    <!-- ORTA: durum + sekmeli görünüm + kontrol + girdi -->
+    <section class="col col-mid">
+      <div class="statusbar" id="statusBar">
+        <div class="pills">
+          <span class="pill" id="pillGemini" data-kind="idle"></span>
+          <span class="pill" id="pillClaude" data-kind="idle"></span>
+          <span class="pill" id="pillChatgpt" data-kind="idle"></span>
+          <span class="pill phase" id="pillPhase" data-kind="idle"></span>
+        </div>
+        <div class="progress" id="progress" hidden>
+          <div class="bar"><div class="fill" id="progressFill"></div></div>
+          <span class="progress-label" id="progressLabel"></span>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="Görünüm">
+        <button class="tab active" role="tab" data-view="decision" aria-selected="true">Ortak Karar</button>
+        <button class="tab" role="tab" data-view="studio" aria-selected="false">Canlı Stüdyo</button>
+        <button class="tab" role="tab" data-view="flow" aria-selected="false">Tartışma Akışı</button>
+        <button class="tab" role="tab" data-view="compare" aria-selected="false">Yan Yana Karşılaştırma</button>
+        <button class="tab" role="tab" data-view="logs" aria-selected="false">İşlem ve Hata Geçmişi</button>
+      </nav>
+
+      <div class="view" id="view" role="tabpanel"></div>
+
+      <div class="runbar" id="runBar" hidden>
+        <div class="run-state"><span class="dot"></span><span id="runStateText">—</span></div>
+        <div class="run-actions">
+          <button class="btn small" id="btnPause">Duraklat</button>
+          <button class="btn small primary" id="btnResume" hidden>Devam Et</button>
+          <button class="btn small warn" id="btnResumeAccept" hidden>Belirsiz Yanıtı Kabul Et &amp; Devam</button>
+          <button class="btn small danger" id="btnStop">Durdur</button>
+        </div>
+        <form class="interject" id="interjectForm">
+          <input type="text" id="interjectText" placeholder="Araya gir: tartışmaya yeni kullanıcı mesajı ekle…" maxlength="4000" autocomplete="off">
+          <button class="btn small" type="submit">Araya Gir</button>
+        </form>
+      </div>
+
+      <form class="composer" id="composer">
+        <textarea id="prompt" rows="3" placeholder="Ortak mesaj… (Ctrl+Enter ile gönder)" disabled></textarea>
+        <div class="composer-row">
+          <label class="muted" for="modeSel">Mod</label>
+          <select id="modeSel">
+            <option value="autonomous:2">Otonom 2 Tur (ortak karar)</option>
+            <option value="autonomous:3">Otonom 3 Tur (ortak karar)</option>
+            <option value="sequential">Sıralı</option>
+            <option value="targeted:gemini">@gemini</option>
+            <option value="targeted:claude">@claude</option>
+            <option value="targeted:chatgpt">@chatgpt</option>
+          </select>
+          <button class="btn primary big" id="btnSend" type="submit" disabled>Gönder</button>
+        </div>
+      </form>
+    </section>
+
+    <div class="splitter" id="splitR" role="separator" aria-orientation="vertical" aria-label="Sağ paneli yeniden boyutlandır" title="Sürükleyin (çift tık: sıfırla)" tabindex="0" aria-valuemin="280" aria-valuemax="640" aria-valuenow="430"></div>
+
+    <!-- SAĞ: proje hafızası -->
+    <aside class="col col-right">
+      <section class="panel">
+        <button class="btn primary wide" id="btnExport" disabled>Markdown Dışa Aktar</button>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Ortak Proje Bağlamı</h2><button class="btn small" id="btnSaveCtx" disabled>Kaydet</button></div>
+        <p class="hint">Donanım / yazılım kısıtları gibi sabit teknik bağlam. Her turda tüm ajanlara gider.</p>
+        <textarea id="sharedCtx" rows="5" placeholder="Örn: Arduino Nano, 5V, C++ ve Python…" disabled></textarea>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Proje Hafızası</h2></div>
+        <h3 class="mem-title">Hedefler</h3>
+        <form class="goal-form" id="goalForm">
+          <input type="text" id="goalText" placeholder="Yeni hedef ekle…" maxlength="2000" autocomplete="off" disabled>
+          <button class="btn small primary" type="submit" id="btnAddGoal" disabled>Ekle</button>
+        </form>
+        <ul class="decisions" id="memGoals"></ul>
+        <h3 class="mem-title">Kabul Edilen Çözümler</h3>
+        <ul class="decisions" id="memSolutions"></ul>
+        <h3 class="mem-title">Teknik Notlar <span class="muted">(risk · anlaşmazlık · açık soru)</span></h3>
+        <ul class="decisions" id="memNotes"></ul>
+      </section>
+      <section class="panel">
+        <details open>
+          <summary>Ajan Ayarları (kadro / rol)</summary>
+          <div id="agentBoxes"></div>
+        </details>
+      </section>
+    </aside>
+  </main>
+
+  <dialog id="roomDialog">
+    <form method="dialog" id="roomForm" class="dialog-form">
+      <h3>Yeni Proje Odası</h3>
+      <label>Oda adı<input type="text" id="roomName" required maxlength="200" autocomplete="off"></label>
+      <label>Proje klasörü — mevcut klasörün tam yolu (isteğe bağlı)<input type="text" id="roomPath" maxlength="500" autocomplete="off" placeholder="C:\Projeler\KayakSimulatoru"></label>
+      <label>Ortak proje bağlamı — donanım / yazılım kısıtları (isteğe bağlı)<textarea id="roomCtx" rows="4"></textarea></label>
+      <div class="dialog-actions">
+        <button class="btn" value="cancel" type="button" id="roomCancel">İptal</button>
+        <button class="btn primary" type="submit">Oluştur</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="delDialog">
+    <form method="dialog" id="delForm" class="dialog-form">
+      <h3>Odayı Sil</h3>
+      <p class="del-name"><strong id="delName"></strong></p>
+      <p>Bu odayı ve tüm tartışma/karar geçmişini silmek istediğinize emin misiniz?</p>
+      <p class="hint">Mesajlar, kararlar, hedefler, ajan ayarları ve sekme kayıtları silinir. Bu işlem geri alınamaz. Diskteki proje klasörüne dokunulmaz.</p>
+      <div class="dialog-actions">
+        <button class="btn" type="button" id="delCancel">İptal</button>
+        <button class="btn danger" type="submit" id="delOk">Sil</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="wsDialog">
+    <form method="dialog" id="wsForm" class="dialog-form">
+      <h3>Proje Klasörü</h3>
+      <p class="hint">Klasör seçici açılamadı veya yolu elle girmek istiyorsanız, mevcut bir klasörün tam yolunu yazın.</p>
+      <label>Klasör yolu<input type="text" id="wsPath" maxlength="500" autocomplete="off" placeholder="C:\Projeler\KayakSimulatoru"></label>
+      <div class="dialog-actions">
+        <button class="btn" type="button" id="wsCancel">İptal</button>
+        <button class="btn primary" type="submit">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <script src="/static/studio.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

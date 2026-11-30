@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+websockets  # uvicorn'un gercek WebSocket destegi icin gerekli (TestClient gerektirmez)
+playwright
+aiosqlite
+pydantic
+# test
+pytest
+pytest-asyncio
+httpx
