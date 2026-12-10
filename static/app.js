@@ -161,7 +161,7 @@ function clearRoom() {  // açık oda silindi ve hiç oda kalmadı: boş oda se�
   Object.assign(state, { roomId: null, agents: [], tabs: [], messages: [], decisions: [], tabScan: null, run: null, progress: null,
     logs: [], workspace: null, launchInfo: null, openDetail: new Set(), openMarks: new Set(), roleTemplates: state.roleTemplates });
   $("roomTitle").textContent = "Oda seçilmedi"; $("sharedCtx").value = "";
-  for (const el of ["sharedCtx", "btnSaveCtx", "btnScan", "btnExport", "goalText", "btnAddGoal"]) $(el).disabled = true;
+  for (const el of ["sharedCtx", "btnSaveCtx", "btnScan", "btnExport", "goalText", "btnAddGoal", "btnArchitect"]) $(el).disabled = true;
   renderRooms(); renderTabs(); renderAgents(); renderMemory(); scheduleRender();
 }
 async function afterRoomRemoved(id) {
@@ -209,7 +209,7 @@ async function openRoom(id) {
   state.logs = historyLogs(d.messages);
   $("roomTitle").textContent = d.room.name + (d.room.project_path ? "  ·  " + d.room.project_path : "");
   $("sharedCtx").value = d.room.shared_context || "";
-  for (const el of ["sharedCtx", "btnSaveCtx", "btnScan", "btnExport", "goalText", "btnAddGoal"]) $(el).disabled = false;
+  for (const el of ["sharedCtx", "btnSaveCtx", "btnScan", "btnExport", "goalText", "btnAddGoal", "btnArchitect"]) $(el).disabled = false;
   renderRooms(); renderTabs(); renderAgents(); renderMemory(); scheduleRender();
 }
 
@@ -709,6 +709,78 @@ async function exportMd() {
   const a = h("a", { href: url, download: r.filename }); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000); toast("Rapor indirildi: " + r.filename);
 }
+
+/* ---------------- Gorev & Baglam Mimari (v2.0) ---------------- */
+const arch = { plan: null, busy: false };
+function archError(msg) { const e = $("archError"); e.textContent = msg || ""; e.hidden = !msg; }
+function archReset() {
+  archError("");
+  arch.plan = null; $("archPreview").hidden = true; $("archApply").disabled = true; $("archRoles").replaceChildren();
+}
+function archRoleRow(r) {
+  const tpls = state.roleTemplates.length ? state.roleTemplates : [{ id: "custom", label: "Özel Rol" }];
+  const use = h("input", { type: "checkbox", "aria-label": SENDER_LABEL[r.provider] + " için rolü uygula" }); use.checked = true;
+  const sel = h("select", { "aria-label": "Rol şablonu" }, tpls.map((t) => h("option", { value: t.id }, t.label)));
+  sel.value = tpls.some((t) => t.id === r.role_key) ? r.role_key : "custom";
+  const name = h("input", { type: "text", maxlength: "100", placeholder: "Özel rol adı", "aria-label": "Özel rol adı" }); name.value = r.role_name || "";
+  const extra = h("input", { type: "text", maxlength: "4000", class: "arch-role-extra", placeholder: "Ek talimat", "aria-label": "Ek talimat" }); extra.value = r.system_prompt || "";
+  const sync = () => { name.hidden = sel.value !== "custom"; }; sel.onchange = sync; sync();
+  const row = h("div", { class: "arch-role" }, h("label", { class: "check" }, use, " " + (SENDER_LABEL[r.provider] || r.provider)),
+    h("span", {}, sel), name, extra);
+  row.collect = () => use.checked ? { provider: r.provider, role_key: sel.value, role_name: name.value, system_prompt: extra.value } : null;
+  return row;
+}
+function archShow(plan) {
+  arch.plan = plan;
+  $("archContext").value = plan.context; $("archGoals").value = plan.goals.join("\n"); $("archPrompt").value = plan.prompt;
+  const box = $("archRoles"); box.replaceChildren();
+  if (plan.roles.length) box.append(h("h4", { text: "Ajan rolleri" }));
+  for (const r of plan.roles) box.append(archRoleRow(r));
+  archError(""); $("archPreview").hidden = false; $("archApply").disabled = false;
+}
+function openArchitect() {
+  if (!state.roomId) return;
+  const sel = $("archAgent"); sel.replaceChildren();
+  for (const p of PROVIDERS) {
+    const bound = state.tabs.some((t) => t.provider === p && t.status === "bound");
+    sel.append(h("option", { value: p }, SENDER_LABEL[p] + (bound ? "" : " (bağlı değil)")));
+  }
+  const first = PROVIDERS.find((p) => state.tabs.some((t) => t.provider === p && t.status === "bound"));
+  sel.value = first || "gemini";
+  archReset(); $("architectDialog").showModal(); $("archRequest").focus();
+}
+async function archConvert() {
+  const request = $("archRequest").value.trim();
+  if (!request) return toast("Önce isteğinizi yazın", "err");
+  if (arch.busy) return;
+  arch.busy = true; $("archConvert").disabled = true; $("archConvert").textContent = "Dönüştürülüyor… (ajan yanıtı bekleniyor)";
+  try {
+    archError("");
+    try {
+      const r = await call("architect_plan", { room_id: state.roomId, provider: $("archAgent").value, request }, 200000);
+      archShow(r.plan);
+      if (r.fresh_chat === false) toast("Uyarı: yeni sohbet açılamadı; ajan sekmesindeki eski geçmiş sonucu etkileyebilir", "err");
+    } catch (e) {
+      $("archPreview").hidden = true; $("archApply").disabled = true;
+      archError("Plan oluşturulamadı: " + e.message); addLog("err", "Görev Mimarı: " + e.message);
+    }
+  } finally { arch.busy = false; $("archConvert").disabled = false; $("archConvert").textContent = "Teknik Plana Dönüştür"; }
+}
+async function archApply() {
+  const roles = [...$("archRoles").querySelectorAll(".arch-role")].map((row) => row.collect()).filter(Boolean);
+  const goals = $("archGoals").value.split("\n").map((x) => x.trim()).filter(Boolean);
+  const r = await safe(call("architect_apply", { room_id: state.roomId, context: $("archContext").value, goals, roles }), "Plan odaya uygulandı");
+  if (!r) return;
+  $("sharedCtx").value = r.shared_context;
+  for (const a of r.agents) { const cur = state.agents.find((x) => x.provider === a.provider); if (cur) Object.assign(cur, a); }
+  if (!runLive()) $("prompt").value = $("archPrompt").value;
+  renderAgents(); renderTabs(); scheduleRender();
+  $("architectDialog").close();
+}
+$("btnArchitect").onclick = openArchitect;
+$("archConvert").onclick = archConvert;
+$("archApply").onclick = archApply;
+$("archClose").onclick = () => $("architectDialog").close();
 
 /* ---------------- baglantilar ---------------- */
 for (const t of document.querySelectorAll(".tab")) {

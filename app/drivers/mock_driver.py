@@ -23,8 +23,13 @@ class MockWebDriver(BaseWebAgent):
         self.delay = delay
         self.chunks = chunks or []  # on_progress ile sirayla yayinlanan kismi metinler
         self.prompts: list[str] = []
+        self.new_chats = 0
         self.active = 0
         self.max_active = 0
+
+    async def new_chat(self) -> bool:
+        self.new_chats += 1
+        return True
 
     async def send_and_receive(self, prompt: str, timeout: float = 180.0, on_progress=None) -> DriverResult:
         self.prompts.append(prompt)

@@ -14,6 +14,9 @@ from app.browser.tab_discovery import TabInfo, confirm_rebind, discover_and_upda
 from app.drivers.base_driver import BaseWebAgent
 from app.engine.exporter import build_markdown
 from app.engine.orchestrator import MAX_ROUNDS, Orchestrator
+from app.engine.task_architect import (
+    MAX_CONTEXT, MAX_GOAL_LEN, MAX_GOALS, MAX_PROMPT, MAX_ROLE_PROMPT, ArchitectParseError,
+    build_meta_prompt, parse_architect_response)
 from app.engine.roles import DEFAULT_ACTIVE, DEFAULT_ROLE_KEYS, ROLE_IDS, ROLE_TEMPLATES, template
 from app.models import DecisionCategory, Provider, RunMode
 from app.workspace import Launcher, WorkspaceError, run_launch, validate_workspace
@@ -66,6 +69,7 @@ class Services:
     # (room_id, provider) -> Playwright Page
     pages: dict[tuple[int, str], Any] = field(default_factory=dict)
     launcher: Launcher = field(default_factory=Launcher)  # pencere/surec/pano islemleri (testlerde sahtesi)
+    architect_busy: set = field(default_factory=set)  # (room_id, provider): ayni sekmede es zamanli mimar istegi engellenir
 
 
 class CommandHandler:
@@ -82,6 +86,7 @@ class CommandHandler:
             "mark_decision": self.mark_decision, "export_markdown": self.export_markdown,
             "add_goal": self.add_goal, "delete_goal": self.delete_goal, "delete_room": self.delete_room,
             "pick_workspace": self.pick_workspace, "set_workspace": self.set_workspace,
+            "architect_plan": self.architect_plan, "architect_apply": self.architect_apply,
             "launch_implementation": self.launch_implementation, "open_claude_terminal": self.open_claude_terminal,
         }
 
@@ -254,16 +259,103 @@ class CommandHandler:
         role_key = _str(msg, "role_key", required=False, default="custom", max_len=40)
         if role_key not in ROLE_IDS:
             raise CommandError(f"gecersiz rol sablonu: {role_key}")
-        custom_name = _str(msg, "role_name", required=False, max_len=100).strip()
-        role_name = custom_name if role_key == "custom" else template(role_key)["label"]
+        agent = await self._set_agent_role(
+            room_id, prov, role_key, _str(msg, "role_name", required=False, max_len=100),
+            _str(msg, "system_prompt", required=False, max_len=4000), is_active)
+        return {"agent": agent}
+
+    async def _set_agent_role(self, room_id: int, prov: str, role_key: str, role_name: str,
+                              system_prompt: str, is_active: bool) -> dict:
+        custom_name = role_name.strip()
+        name = custom_name if role_key == "custom" else template(role_key)["label"]
         cur = await self.s.db.execute(
             "UPDATE room_agents SET role_key=?, role_name=?, system_prompt=?, is_active=? WHERE room_id=? AND provider=?",
-            (role_key, role_name, _str(msg, "system_prompt", required=False, max_len=4000), int(is_active), room_id, prov))
+            (role_key, name, system_prompt, int(is_active), room_id, prov))
         if cur.rowcount == 0:
             raise CommandError("ajan bulunamadi")
         await self.s.db.commit()
-        rows = await self._rows("SELECT * FROM room_agents WHERE room_id=? AND provider=?", room_id, prov)
-        return {"agent": rows[0]}
+        return (await self._rows("SELECT * FROM room_agents WHERE room_id=? AND provider=?", room_id, prov))[0]
+
+    # ---------------- gorev & baglam mimari ----------------
+    async def architect_plan(self, msg: dict) -> dict:
+        """Dogal dil istegini, odanin BAGLI sekmesindeki secili ajanla yapilandirilmis plana cevirir (ek API anahtari yok)."""
+        room_id, prov = _int(msg, "room_id"), _provider(msg)
+        await self._room(room_id)
+        request = _str(msg, "request", max_len=8000).strip()
+        if not request:
+            raise CommandError("istek bos olamaz")
+        tabs = await self._rows("SELECT status FROM browser_tabs WHERE room_id=? AND provider=?", room_id, prov)
+        if (room_id, prov) not in self.s.pages or not tabs or tabs[0]["status"] != "bound":
+            raise CommandError(f"{prov} sekmesi bağlı değil (önce sekmeleri tarayıp bağlayın)")
+        if await self._active_run(room_id):
+            raise CommandError("bu odada aktif bir çalışma var; bitmesini bekleyin veya durdurun")
+        key = (room_id, prov)
+        if key in self.s.architect_busy:
+            raise CommandError("bu ajanda zaten bir mimar isteği çalışıyor")
+        self.s.architect_busy.add(key)
+        try:
+            driver = self.s.driver_factory(prov, self.s.pages[key])
+            # Temiz sohbet: onceki mimar calismalarinin / eski gecmisin yaniti kirletmesini onler
+            try:
+                fresh = bool(await driver.new_chat())
+            except Exception:
+                fresh = False
+            res = await driver.send_and_receive(build_meta_prompt(request), timeout=150.0)
+        finally:
+            self.s.architect_busy.discard(key)
+        status = getattr(res.status, "value", res.status)
+        if res.blocked or res.rate_limited or status not in ("completed",) or not (res.text or "").strip():
+            raise CommandError(f"{prov} yanıtı alınamadı ({status}): {res.error_detail or 'boş yanıt'}")
+        try:
+            plan = parse_architect_response(res.text)
+        except ArchitectParseError as exc:
+            raise CommandError(str(exc))
+        return {"plan": plan, "provider": prov, "fresh_chat": fresh}
+
+    async def architect_apply(self, msg: dict) -> dict:
+        """Onayli plani odaya uygular: ortak baglam, hedefler (eskiler silinip yenileriyle DEGISTIRILIR), ajan rolleri. Mesaj kutusunu istemci doldurur."""
+        room_id = _int(msg, "room_id")
+        await self._room(room_id)
+        context = _str(msg, "context", required=False, max_len=MAX_CONTEXT)
+        goals_in = msg.get("goals", [])
+        roles_in = msg.get("roles", [])
+        if not isinstance(goals_in, list) or len(goals_in) > MAX_GOALS or not all(isinstance(g, str) for g in goals_in):
+            raise CommandError(f"'goals' en fazla {MAX_GOALS} metinden oluşan liste olmalı")
+        if not isinstance(roles_in, list) or len(roles_in) > len(PROVIDERS) or not all(isinstance(r, dict) for r in roles_in):
+            raise CommandError("'roles' geçersiz")
+        goals = [g.strip()[:MAX_GOAL_LEN] for g in goals_in if g.strip()]
+        roles = []
+        for r in roles_in:
+            prov = _provider(r)
+            key = _str(r, "role_key", required=False, default="custom", max_len=40)
+            if key not in ROLE_IDS:
+                raise CommandError(f"gecersiz rol sablonu: {key}")
+            roles.append((prov, key, _str(r, "role_name", required=False, max_len=100),
+                          _str(r, "system_prompt", required=False, max_len=MAX_ROLE_PROMPT)))
+        await self.s.db.execute(
+            "UPDATE rooms SET shared_context=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?", (context, room_id))
+        await self.s.db.commit()
+        # Hedefler DEGISTIRILIR: yeni plan hedef iceriyorsa eski hedefler silinip yenileri yazilir (bos listede mevcutlar korunur)
+        removed: list[int] = []
+        added: list[int] = []
+        if goals:
+            removed = [r["id"] for r in await self._rows("SELECT id FROM decisions WHERE room_id=? AND decision_type='goal'", room_id)]
+            await self.s.db.execute("DELETE FROM decisions WHERE room_id=? AND decision_type='goal'", (room_id,))
+            seen: set[str] = set()
+            for g in goals:
+                if g in seen:
+                    continue
+                seen.add(g)
+                cur = await self.s.db.execute(
+                    "INSERT INTO decisions (room_id, decision_type, category, content) VALUES (?, 'goal', NULL, ?)", (room_id, g))
+                added.append(cur.lastrowid)
+            await self.s.db.commit()
+            for gid in removed:
+                await self._broadcast("decision_removed", {"id": gid, "room_id": room_id})
+            for gid in added:
+                await self._broadcast("decision_added", (await self._rows("SELECT * FROM decisions WHERE id=?", gid))[0])
+        agents = [await self._set_agent_role(room_id, p, k, n, sp, True) for p, k, n, sp in roles]
+        return {"shared_context": context, "goals_added": len(added), "goals_removed": len(removed), "agents": agents}
 
     # ---------------- calisma ----------------
     async def start_run(self, msg: dict) -> dict:

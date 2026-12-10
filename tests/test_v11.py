@@ -41,7 +41,7 @@ def test_chatgpt_selectors_complete_and_driver_wired():
     assert s["input"][0] == "div.ProseMirror[contenteditable='true'][role='textbox']" and "#prompt-textarea" in s["input"][1:]
     assert any("send-button" in x for x in s["send_button"]) and any("stop" in x for x in s["stop_button"])
     assert s["_verified"] == ["input", "send_button", "stop_button", "user_message", "assistant_message"]  # yalniz canli dogrulananlar
-    assert s["send_button"][0] == "form button[aria-label='Gönder']" and s["stop_button"][0] == "form button[aria-label='Durdur']"
+    assert s["send_button"][0] == "button[aria-label='Gönder']" and s["stop_button"][0] == "button[aria-label='Durdur']"
     assert "bg-user-message" in s["user_message"][0] and "DilResponseRoot" in s["assistant_message"][0]
     assert "diagnose_dom.py --provider chatgpt" in s["_unverified"] and "loading" in s["_unverified"] and "data-message-author-role YOK" in s["_unverified"]
 

@@ -11,7 +11,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">AI WAR ROOM <span class="ver">MVP</span></div>
+    <div class="brand">AI WAR ROOM <span class="ver">v2.0.0</span></div>
     <div class="room-title" id="roomTitle">Oda seçilmedi</div>
     <div class="prefs">
       <label class="scale-wrap" for="scaleSel"><span class="sr-only">Görünüm ölçeği</span>
@@ -107,6 +107,9 @@
         <button class="btn primary wide" id="btnExport" disabled>Markdown Dışa Aktar</button>
       </section>
       <section class="panel">
+        <button class="btn primary wide" id="btnArchitect" type="button" disabled title="Doğal dil isteğini teknik plana dönüştürür">Görev Mimarı</button>
+      </section>
+      <section class="panel">
         <div class="panel-head"><h2>Ortak Proje Bağlamı</h2><button class="btn small" id="btnSaveCtx" disabled>Kaydet</button></div>
         <p class="hint">Donanım / yazılım kısıtları gibi sabit teknik bağlam. Her turda tüm ajanlara gider.</p>
         <textarea id="sharedCtx" rows="5" placeholder="Örn: Arduino Nano, 5V, C++ ve Python…" disabled></textarea>
@@ -167,6 +170,30 @@
       <div class="dialog-actions">
         <button class="btn" type="button" id="wsCancel">İptal</button>
         <button class="btn primary" type="submit">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="architectDialog" class="wide-dialog">
+    <form method="dialog" id="architectForm" class="dialog-form">
+      <h3>Görev &amp; Bağlam Mimarı</h3>
+      <p class="hint">Ne istediğinizi günlük dille yazın. Seçili bağlı ajan (ek API anahtarı yok) bunu bağlam, hedefler, ilk mesaj ve rollerden oluşan teknik plana dönüştürür.</p>
+      <label>İsteğiniz<textarea id="archRequest" rows="4" maxlength="8000" placeholder="Örn: Arduino ile otomatik sulama sistemi yapmak istiyorum…"></textarea></label>
+      <label>Dönüştürücü ajan<select id="archAgent"></select></label>
+      <div class="dialog-actions">
+        <button class="btn primary" type="button" id="archConvert">Teknik Plana Dönüştür</button>
+      </div>
+      <div id="archError" class="arch-error" role="alert" hidden></div>
+      <div id="archPreview" class="arch-preview" hidden>
+        <h4>Ön izleme (düzenleyebilirsiniz)</h4>
+        <label>Ortak Bağlam<textarea id="archContext" rows="4" maxlength="20000"></textarea></label>
+        <label>Hedefler (her satır bir hedef)<textarea id="archGoals" rows="4"></textarea></label>
+        <label>Alt mesaj kutusuna yazılacak istem<textarea id="archPrompt" rows="4" maxlength="20000"></textarea></label>
+        <div id="archRoles" class="arch-roles"></div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn" type="button" id="archClose">Kapat</button>
+        <button class="btn primary" type="button" id="archApply" disabled>Odaya Uygula</button>
       </div>
     </form>
   </dialog>

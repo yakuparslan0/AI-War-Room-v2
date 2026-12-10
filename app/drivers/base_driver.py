@@ -17,6 +17,10 @@ STALE_FLOOR_SECONDS = 2.5  # bayat 'loading' kisayolu icin metnin en az bu kadar
 class BaseWebAgent(ABC):
     provider: str
 
+    async def new_chat(self) -> bool:
+        """Temiz bir sohbet baslatir (eski gecmisin baglama karismamasi icin). Desteklenmiyorsa/basarisizsa False."""
+        return False
+
     @abstractmethod
     async def send_and_receive(
         self, prompt: str, timeout: float = 180.0, on_progress: ProgressCb | None = None
@@ -59,6 +63,8 @@ class BaseDomAgent(BaseWebAgent):
         min_meaningful_chars: int = 20,
         poll_interval: float = 0.5,
         send_verify_timeout: float = 10.0,
+        send_retry_after: float = 1.5,
+        new_chat_settle: float = 0.7,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
@@ -70,8 +76,56 @@ class BaseDomAgent(BaseWebAgent):
         self.min_meaningful_chars = min_meaningful_chars
         self.poll_interval = poll_interval
         self.send_verify_timeout = send_verify_timeout
+        self.send_retry_after = send_retry_after
+        self.new_chat_settle = new_chat_settle
         self._clock = clock
         self._sleep = sleep
+
+    async def new_chat(self) -> bool:
+        """Saglayicinin yeni-sohbet URL'sine (selectors.json 'new_chat_url') gider; giris kutusu gorununceye kadar bekler."""
+        url, fn = self.sel.get("new_chat_url"), getattr(self.probe, "new_chat", None)
+        if not url or fn is None:
+            return False
+        try:
+            if not await fn(url):
+                return False
+            await self._sleep(self.new_chat_settle)  # sayfa tamamen oturana kadar kisa bekleme (giris kutusu yeniden kurulur)
+            focus = getattr(self.probe, "focus_input", None)
+            if focus is not None:
+                await focus()
+            return True
+        except Exception:
+            return False
+
+    # ---- saglayiciya ozgu kancalar (varsayilan: eski davranis) ----
+    ignore_loading = False  # True: yalniz durdur butonu 'uretiliyor' sayilir (takili loading gostergesine guvenme)
+
+    def _stable_needed(self) -> float:
+        return self.stable_seconds
+
+    async def _stop_visible(self) -> bool:
+        return await self.probe.is_visible("stop_button")
+
+    async def _user_count(self) -> int:
+        return await self.probe.count("user_message")
+
+    async def _early_done(self, md: str, stable_for: float, stop_vis: bool) -> bool:
+        """Saglayiciya ozgu kesin bitis kisayolu (varsayilan: yok)."""
+        return False
+
+    async def _final_text(self, snap: Any, last_md: str) -> str:
+        """Zaman asiminda ekrandaki guncel yaniti yeniden okur (varsayilan: son okunan metin)."""
+        return last_md
+
+    async def _snapshot(self) -> Any:
+        """Gonderimden HEMEN ONCE asistan durumunun anlik goruntusu."""
+        return await self.probe.count("assistant_message")
+
+    async def _has_new_reply(self, snap: Any) -> bool:
+        return await self.probe.count("assistant_message") > snap
+
+    async def _read_reply(self, snap: Any) -> str:
+        return html_to_markdown(await self.probe.last_html("assistant_message") or "")
 
     # ---- engel / kota algilama (yalnizca bildirim alanlari ve CAPTCHA, govde metni DEGIL) ----
     @staticmethod
@@ -113,8 +167,8 @@ class BaseDomAgent(BaseWebAgent):
             return self._res(MessageStatus.failed, started, rate_limited=True, error_detail=f"rate_limit: {why}")
 
         # 1) Idempotency: gonderim oncesi anlik goruntu
-        user0 = await self.probe.count("user_message")
-        asst0 = await self.probe.count("assistant_message")
+        user0 = await self._user_count()
+        asst0 = await self._snapshot()
 
         # 2) Yaz + gonder (TEK sefer)
         try:
@@ -127,10 +181,20 @@ class BaseDomAgent(BaseWebAgent):
 
         # 3) Yeni kullanici baloncugu dogrulamasi; yoksa ASLA tekrar gonderme
         verify_until = min(deadline, started + self.send_verify_timeout)
-        while await self.probe.count("user_message") <= user0:
+        sent_at, retried = self._clock(), False
+        while await self._user_count() <= user0:
             if self._clock() >= verify_until:
                 return self._res(MessageStatus.send_uncertain, started,
                                  error_detail="yeni kullanici baloncugu dogrulanamadi")
+            # Gonderim tetiklendi ama balon olusmadi VE giris kutusu hala dolu: mesaj gitmemistir -> tek kez yeniden tetikle.
+            # (Kutu bosaldiysa mesaj gitmis olabilir; o durumda ASLA tekrar gonderilmez.)
+            if not retried and self._clock() - sent_at >= self.send_retry_after:
+                retried = True
+                try:
+                    if (await self.probe.input_text()).strip():
+                        await self.probe.click_send()
+                except Exception:
+                    pass
             await self._sleep(self.poll_interval)
 
         # 4) Yanit bekle. Bitis olcutu: yeni asistan dugumu var + uretim gostergesi yok
@@ -146,8 +210,8 @@ class BaseDomAgent(BaseWebAgent):
                 return self._res(MessageStatus.completion_uncertain, started, text=last_md,
                                  error_detail=f"gonderim sonrasi engel: {why}")
 
-            if await self.probe.count("assistant_message") > asst0:
-                md = html_to_markdown(await self.probe.last_html("assistant_message") or "")
+            if await self._has_new_reply(asst0):
+                md = await self._read_reply(asst0)
                 now = self._clock()
                 if md != last_md:
                     last_md, stable_since = md, now
@@ -158,9 +222,11 @@ class BaseDomAgent(BaseWebAgent):
                             pass  # canli yayin hatasi yanit okumayi bozmamali
                 if md.strip():
                     stable_for = now - stable_since
-                    stop_vis = await self.probe.is_visible("stop_button")
-                    load_vis = await self.probe.is_visible("loading")
-                    if not (stop_vis or load_vis) and stable_for >= self.stable_seconds:
+                    stop_vis = await self._stop_visible()
+                    load_vis = False if self.ignore_loading else await self.probe.is_visible("loading")
+                    if not (stop_vis or load_vis) and stable_for >= self._stable_needed():
+                        return self._res(MessageStatus.completed, started, text=md)
+                    if await self._early_done(md, stable_for, stop_vis):
                         return self._res(MessageStatus.completed, started, text=md)
                     if (stop_vis or load_vis) and len(md.strip()) >= self.min_meaningful_chars:
                         # 'loading' gostergeleri (aria-busy / data-is-streaming) yanit bittikten sonra takili kalabilir:
@@ -173,7 +239,13 @@ class BaseDomAgent(BaseWebAgent):
                                              error_detail=f"durdur butonu {stable_for:.0f} sn gorunur kaldi; metin sabit, tamam sayildi")
             await self._sleep(self.poll_interval)
 
-        # Sure doldu. Gercek bir yanit varsa bekletmeden tamam say; bos/yoksa belirsiz.
+        # Sure doldu. Ekrandaki guncel metni son kez oku; gercek bir yanit varsa tamam say; bos/yoksa belirsiz.
+        try:
+            fresh = await self._final_text(asst0, last_md)
+        except Exception:
+            fresh = last_md
+        if fresh.strip():
+            last_md = fresh
         if last_md.strip():
             return self._res(MessageStatus.completed, started, text=last_md,
                              error_detail=f"zaman asimi ({timeout:.0f}s): yanit alinan haliyle kabul edildi (eksik olabilir)")

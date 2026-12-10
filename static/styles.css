@@ -461,3 +461,14 @@ body.resizing .splitter { pointer-events: auto; }
 .impl-opt .hint { margin: 0; font-size: 13px; }
 .impl-btn { width: 100%; justify-content: center; text-align: center; }
 @container view (max-width: 900px) { .impl-actions { grid-template-columns: 1fr; } }
+
+/* v2.0 Gorev Mimari */
+.wide-dialog { width: min(760px, 94vw); max-height: 92vh; overflow: auto; }
+.arch-preview { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line-2); padding-top: 12px; }
+.arch-preview h4 { margin: 0; font-size: 14px; }
+.arch-roles { display: flex; flex-direction: column; gap: 8px; }
+.arch-role { display: grid; grid-template-columns: auto 90px 1fr; gap: 8px; align-items: center; }
+.arch-role .arch-role-extra { grid-column: 1 / -1; }
+.arch-preview[hidden], .arch-error[hidden] { display: none; }
+.arch-error { border: 1px solid #7a4444; background: #4b2a2a; color: #ffd9d6; border-radius: 6px; padding: 10px 12px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+:root[data-theme="light"] .arch-error { background: #fbe1de; border-color: #d98d87; color: #7a1510; }

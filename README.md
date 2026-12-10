@@ -1,9 +1,9 @@
-# AI War Room
+# AI War Room v2
 
 **Gemini, Claude ve ChatGPT'yi tek toplantı odasında konuşturun — API anahtarı ve API ücreti olmadan.**
 *Run Gemini, Claude and ChatGPT in one meeting room — zero API keys, zero API cost.*
 
-[![CI](https://github.com/yakuparslan0/AI-War-Room/actions/workflows/ci.yml/badge.svg)](https://github.com/yakuparslan0/AI-War-Room/actions/workflows/ci.yml)
+[![CI](https://github.com/yakuparslan0/AI-War-Room-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/yakuparslan0/AI-War-Room-v2/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 <p align="center">
@@ -23,6 +23,21 @@
 > 🇬🇧 English summary is at the [bottom](#english-summary).
 
 ---
+
+## 🆕 v2.0.0 Yenilikleri
+
+- **Görev & Bağlam Mimarı (Task Architect):** Doğal dille yazdığınız fikri, ekstra API anahtarı kullanmadan **Ortak Bağlam, Hedefler, Tartışma İstemi ve Ajan Rollerine** dönüştürür. İstek, bağlı sekmedeki seçili ajana otomatik **temiz sohbet (`new_chat`) izolasyonuyla** gönderilir; yanıt katı ayraçlarla ayrıştırılır, önizlemede düzenleyip **Odaya Uygula** ile kaydedersiniz.
+- **Çok Turlu & DOM-Bağımsız ChatGPT Sürücüsü:** `data-testid` / `data-message-author-role` özniteliklerine bağımlı değildir.
+  - Yanıt, **son kullanıcı mesajı çapasından** sonraki içerikten okunur (düşünme başlığı ayıklanır, altındaki asıl yanıt dahil edilir).
+  - Üretim bitişi **Durdur butonu** takibiyle belirlenir; composer'da `form` ile sınırlı "Sesli iletişimi başlat/Gönder" algılaması bitiş sinyalidir.
+  - Durdur yokken metin **3 sn** değişmezse yanıt tamamlanır.
+  - **Zaman aşımı kurtarma:** süre dolsa bile ekrandaki anlamlı yanıt atılmaz; yalnızca 0 karakter varsa hata verilir.
+
+| Görev & Bağlam Mimarı | War Room: çok turlu tartışma ve Ortak Karar |
+|---|---|
+| ![Görev & Bağlam Mimarı](docs/screenshots/v2-task-architect.png) | ![War Room akışı](docs/screenshots/v2-war-room-flow.png) |
+
+<sub>v2 ekran görüntüleri sahte sürücülü, geçici bir demo veritabanından alınmıştır; kişisel veri içermez.</sub>
 
 ## Nedir?
 
@@ -70,8 +85,8 @@ Tarayıcı arayüzü (static/)  ──WebSocket (token)──►  FastAPI (app/m
 ### Adımlar
 
 ```powershell
-git clone https://github.com/yakuparslan0/AI-War-Room.git
-cd AI-War-Room
+git clone https://github.com/yakuparslan0/AI-War-Room-v2.git
+cd AI-War-Room-v2
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 .venv\Scripts\python.exe -m playwright install chromium   # CDP için zorunlu değil; isteğe bağlı
